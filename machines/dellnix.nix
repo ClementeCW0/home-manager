@@ -6,6 +6,13 @@
     ../common.nix
   ];
 
+
+  home-manager.users.clemente.home.packages = with pkgs; [
+  	slack
+	discord
+    ];
+
+
   networking.hostName = "dellnix";
 
   boot.kernelParams = [

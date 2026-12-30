@@ -20,6 +20,46 @@ let
 			./patches/dmenu/dmenu-xresources-4.9.diff
 			];
 		});
+
+	# Guard flameshot against stale remote/FUSE savePath values (e.g. ~/Devices/*)
+	# that can block statx() in uninterruptible D-state or trigger config errors.
+	flameshotWrapper = pkgs.writeShellScriptBin "flameshot" ''
+		cfg="''${XDG_CONFIG_HOME:-$HOME/.config}/flameshot/flameshot.ini"
+		fallback="$HOME/Pictures/Screenshots"
+		${pkgs.coreutils}/bin/mkdir -p "$fallback"
+
+		if [ -f "$cfg" ]; then
+			save_path="$(${pkgs.gnused}/bin/sed -n 's/^savePath=//p' "$cfg" | ${pkgs.coreutils}/bin/head -n 1)"
+			if [ -n "$save_path" ]; then
+				case "$save_path" in
+					"$HOME/Devices"|"$HOME/Devices"/*|/run/media/*|/mnt/*|/media/*)
+						${pkgs.gnused}/bin/sed -i "s|^savePath=.*|savePath=$fallback|" "$cfg"
+						;;
+					*)
+						if [ ! -d "$save_path" ] || [ ! -w "$save_path" ]; then
+							${pkgs.gnused}/bin/sed -i "s|^savePath=.*|savePath=$fallback|" "$cfg"
+						fi
+						;;
+				esac
+			fi
+		fi
+
+		exec ${pkgs.flameshot}/bin/flameshot "$@"
+	'';
+
+	myFlameshot = pkgs.symlinkJoin {
+		name = "flameshot-wrapped";
+		paths = [ flameshotWrapper pkgs.flameshot ];
+		postBuild = ''
+			if [ -e "$out/share/dbus-1/services/org.flameshot.Flameshot.service" ]; then
+				rm -rf "$out/share/dbus-1"
+				mkdir -p "$out/share/dbus-1/services"
+				${pkgs.gnused}/bin/sed "s|${pkgs.flameshot}/bin/flameshot|$out/bin/flameshot|g" \
+					"${pkgs.flameshot}/share/dbus-1/services/org.flameshot.Flameshot.service" \
+					> "$out/share/dbus-1/services/org.flameshot.Flameshot.service"
+			fi
+		'';
+	};
 in
 
 {
@@ -64,7 +104,7 @@ in
 		myDmenu
 
 		# Screenshots
-		flameshot
+		myFlameshot
 		
 		# Games, emulation
 		steam
