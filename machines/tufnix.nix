@@ -47,6 +47,7 @@ networking = {
       # 6600  # MPD
       4533    # Navidrome
       3131    # Deskreen
+      5173
     ];
   };
 };
